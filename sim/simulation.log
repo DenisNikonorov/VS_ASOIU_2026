@@ -1,0 +1,6 @@
+VCD info: dumpfile cpu.vcd opened for output.
+Запуск программы вычисления НОД...
+Входные данные: A = 48, B = 18
+Результат RAM[2] = 6, ожидается 6
+PASS: GCD(48, 18) = 6
+../tb/cpu_tb.v:89: $finish called at 715000 (1ps)
