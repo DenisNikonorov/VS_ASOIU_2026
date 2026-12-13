@@ -1,14 +1,17 @@
 `timescale 1ns / 1ps
 
 // Верхний уровень процессорного ядра.
-// Соединяет PC, ROM, IR, регистровый файл, АЛУ, RAM и управляющий автомат.
+// Соединяет PC, ROM, IR, регистровый файл, АЛУ, RAM, MMIO и управляющий автомат.
 module cpu_core #(
     parameter DATA_WIDTH     = 16,
     parameter ADDR_WIDTH     = 8,
-    parameter REG_ADDR_WIDTH = 4
+    parameter REG_ADDR_WIDTH = 4,
+    parameter PROGRAM_FILE   = "counter.bin",
+    parameter PROGRAM_WORDS  = 32
 )(
     input  wire                    clk,
     input  wire                    rst,
+    input  wire [1:0]              buttons,
 
     // Отладочные выходы для тестбенча и временных диаграмм.
     output wire [ADDR_WIDTH-1:0]   pc_out,
@@ -20,7 +23,13 @@ module cpu_core #(
     output wire                    halted,
     output wire [DATA_WIDTH-1:0]   dbg_ram0,
     output wire [DATA_WIDTH-1:0]   dbg_ram1,
-    output wire [DATA_WIDTH-1:0]   dbg_ram2
+    output wire [DATA_WIDTH-1:0]   dbg_ram2,
+
+    // Интерфейс индикации.
+    output wire [3:0]              disp_tens,
+    output wire [3:0]              disp_units,
+    output wire [6:0]              seg_tens,
+    output wire [6:0]              seg_units
 );
 
     // Коды операций (должны совпадать с control_unit.v).
@@ -38,6 +47,8 @@ module cpu_core #(
     localparam OP_BEQ   = 4'hB;
     localparam OP_BLTU  = 4'hC;
     localparam OP_HALT  = 4'hD;
+    localparam OP_BEQR  = 4'hE;
+    localparam OP_BLTUR = 4'hF;
 
     // Внутренние шины.
     wire [DATA_WIDTH-1:0] instr;
@@ -48,7 +59,7 @@ module cpu_core #(
     wire [DATA_WIDTH-1:0] rf_rdata1;
     wire [DATA_WIDTH-1:0] rf_rdata2;
     wire [DATA_WIDTH-1:0] alu_result;
-    wire [DATA_WIDTH-1:0] ram_data_out;
+    wire [DATA_WIDTH-1:0] mem_data_out;
     wire [DATA_WIDTH-1:0] write_data;
     wire [DATA_WIDTH-1:0] alu_b;
 
@@ -77,14 +88,18 @@ module cpu_core #(
 
     wire [ADDR_WIDTH-1:0] data_addr;
     wire [ADDR_WIDTH-1:0] pc_target;
+    wire [ADDR_WIDTH-1:0] branch_offset;
 
     // Для команд перехода и STORE первый операнд находится в поле [11:8].
-    assign rf_raddr1 = ((opcode == OP_BEQ) || (opcode == OP_BLTU) || (opcode == OP_STORE))
+    assign rf_raddr1 = ((opcode == OP_BEQ)  || (opcode == OP_BLTU)  ||
+                        (opcode == OP_BEQR) || (opcode == OP_BLTUR) ||
+                        (opcode == OP_STORE))
                        ? ir[11:8] : ir[7:4];
 
-    // Для BEQ/BLTU второй операнд находится в поле [7:4],
+    // Для команд ветвления второй операнд находится в поле [7:4],
     // для R-команд — в поле [3:0].
-    assign rf_raddr2 = ((opcode == OP_BEQ) || (opcode == OP_BLTU))
+    assign rf_raddr2 = ((opcode == OP_BEQ)  || (opcode == OP_BLTU) ||
+                        (opcode == OP_BEQR) || (opcode == OP_BLTUR))
                        ? ir[7:4] : ir[3:0];
 
     // Для LDI на вход B АЛУ подаётся 8-битный иммедиат.
@@ -92,24 +107,30 @@ module cpu_core #(
                    ? {{(DATA_WIDTH-8){1'b0}}, ir[7:0]}
                    : rf_rdata2;
 
-    // Адрес RAM для LOAD/STORE — прямой 8-битный иммедиат.
+    // Адрес RAM/MMIO для LOAD/STORE — прямой 8-битный иммедиат.
     assign data_addr = ir[7:0];
 
-    // JMP использует 8-битный адрес, ветвления — 4-битный.
+    // Знаковое расширение 4-битного смещения для BEQR/BLTUR.
+    assign branch_offset = {{(ADDR_WIDTH-4){ir[3]}}, ir[3:0]};
+
+    // JMP использует абсолютный 8-битный адрес, BEQR/BLTUR — PC-relative
+    // смещение, старые BEQ/BLTU — абсолютный 4-битный адрес.
     assign pc_target = (opcode == OP_JMP)
                        ? ir[7:0]
-                       : {{(ADDR_WIDTH-4){1'b0}}, ir[3:0]};
+                       : ((opcode == OP_BEQR) || (opcode == OP_BLTUR))
+                         ? (pc + branch_offset)
+                         : {{(ADDR_WIDTH-4){1'b0}}, ir[3:0]};
 
     // Условие перехода. Проверяется здесь, а не внутри Control Unit,
     // чтобы разорвать комбинационную петлю через АЛУ и флаги.
-    assign branch_taken = (opcode == OP_BEQ)  ? zero :
-                          (opcode == OP_BLTU) ? less : 1'b0;
+    assign branch_taken = ((opcode == OP_BEQ)  || (opcode == OP_BEQR))  ? zero :
+                          ((opcode == OP_BLTU) || (opcode == OP_BLTUR)) ? less : 1'b0;
 
-    // Для JMP переход безусловный, для BEQ/BLTU — по флагу.
+    // Для JMP переход безусловный, для условных — по флагу.
     assign pc_load = pc_load_cu && ((opcode == OP_JMP) ? 1'b1 : branch_taken);
 
-    // Что записываем в регистровый файл: результат АЛУ или данные из RAM.
-    assign write_data = mem_to_reg ? ram_data_out : alu_result;
+    // Что записываем в регистровый файл: результат АЛУ или данные из памяти.
+    assign write_data = mem_to_reg ? mem_data_out : alu_result;
 
     // Регистровый файл.
     register_file #(
@@ -139,21 +160,38 @@ module cpu_core #(
         .less(less)
     );
 
-    // Подсистема памяти.
+    // Подсистема памяти и MMIO.
     memory_top #(
         .DATA_WIDTH(DATA_WIDTH),
-        .ADDR_WIDTH(ADDR_WIDTH)
+        .ADDR_WIDTH(ADDR_WIDTH),
+        .PROGRAM_FILE(PROGRAM_FILE),
+        .PROGRAM_WORDS(PROGRAM_WORDS)
     ) mem_inst (
         .clk(clk),
+        .rst(rst),
         .instr_addr(pc),
         .instruction(instr),
         .data_addr(data_addr),
         .data_in(rf_rdata1),
         .data_we(mem_write),
-        .data_out(ram_data_out),
+        .data_out(mem_data_out),
+        .buttons(buttons),
+        .disp_tens(disp_tens),
+        .disp_units(disp_units),
         .dbg_ram0(dbg_ram0),
         .dbg_ram1(dbg_ram1),
         .dbg_ram2(dbg_ram2)
+    );
+
+    // Дешифраторы 7-сегментной индикации.
+    seven_seg_decoder seg_tens_inst (
+        .bcd(disp_tens),
+        .seg(seg_tens)
+    );
+
+    seven_seg_decoder seg_units_inst (
+        .bcd(disp_units),
+        .seg(seg_units)
     );
 
     // Счётчик команд.

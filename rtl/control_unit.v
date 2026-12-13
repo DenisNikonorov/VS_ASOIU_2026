@@ -42,6 +42,8 @@ module control_unit #(
     localparam OP_BEQ   = 4'hB;
     localparam OP_BLTU  = 4'hC;
     localparam OP_HALT  = 4'hD;
+    localparam OP_BEQR  = 4'hE;
+    localparam OP_BLTUR = 4'hF;
 
     // Коды операций АЛУ (должны совпадать с alu.v).
     localparam ALU_ADD    = 3'b000;
@@ -158,6 +160,16 @@ module control_unit #(
                     OP_BLTU: begin
                         // Сравнение беззнаковое. Условие перехода проверяется
                         // в cpu_core по флагу less.
+                        alu_op  = ALU_SUB;
+                        pc_load = 1'b1;
+                    end
+                    OP_BEQR: begin
+                        // PC-relative переход, условие проверяется в cpu_core.
+                        alu_op  = ALU_SUB;
+                        pc_load = 1'b1;
+                    end
+                    OP_BLTUR: begin
+                        // PC-relative беззнаковое сравнение.
                         alu_op  = ALU_SUB;
                         pc_load = 1'b1;
                     end

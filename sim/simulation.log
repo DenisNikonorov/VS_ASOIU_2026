@@ -1,6 +1,11 @@
-VCD info: dumpfile cpu.vcd opened for output.
-Запуск программы вычисления НОД...
-Входные данные: A = 48, B = 18
-Результат RAM[2] = 6, ожидается 6
-PASS: GCD(48, 18) = 6
-../tb/cpu_tb.v:89: $finish called at 715000 (1ps)
+VCD info: dumpfile counter.vcd opened for output.
+Запуск теста BCD-счётчика...
+OK: display = 00, seg_tens=0111111 seg_units=0111111
+OK: display = 01, seg_tens=0111111 seg_units=0000110
+OK: display = 02, seg_tens=0111111 seg_units=1011011
+OK: display = 01, seg_tens=0111111 seg_units=0000110
+OK: display = 00, seg_tens=0111111 seg_units=0111111
+OK: display = 99, seg_tens=1101111 seg_units=1101111
+OK: display = 00, seg_tens=0111111 seg_units=0111111
+PASS: BCD counter test complete
+../tb/counter_tb.v:162: $finish called at 60116000 (1ps)

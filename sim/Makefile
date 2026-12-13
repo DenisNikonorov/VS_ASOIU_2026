@@ -1,48 +1,54 @@
 IVERILOG ?= iverilog
 VVP      ?= vvp
 GTKWAVE  ?= gtkwave
+PYTHON   ?= python3
 
-# Входные числа для цели run. Можно переопределить:
-#   make run A=1071 B=462
-A ?= 48
-B ?= 18
+ASM = ../tools/assembler.py
 
 RTL = ../rtl/alu.v \
       ../rtl/register_file.v \
       ../rtl/program_counter.v \
       ../rtl/instruction_rom.v \
       ../rtl/data_ram.v \
+      ../rtl/mmio.v \
+      ../rtl/seven_seg_decoder.v \
       ../rtl/memory_top.v \
       ../rtl/control_unit.v \
       ../rtl/cpu_core.v
 
-TB = ../tb/cpu_tb.v
+TB = ../tb/counter_tb.v
 
-all: sim
+all: counter
 
-cpu.vvp: $(RTL) $(TB)
-	$(IVERILOG) -g2012 -o cpu.vvp $(RTL) $(TB)
+counter.bin: counter.asm $(ASM)
+	$(PYTHON) $(ASM) counter.asm -o counter.bin --lst counter.lst --hex counter.hex
 
-# Запуск с данными из data.bin (по умолчанию 48 и 18).
-sim: cpu.vvp
-	$(VVP) cpu.vvp
+asm: counter.bin
 
-# Запуск с произвольными числами из командной строки.
-run: cpu.vvp
-	$(VVP) cpu.vvp +A=$(A) +B=$(B)
+counter.vvp: $(RTL) $(TB) counter.bin
+	$(IVERILOG) -g2012 -Wall -o counter.vvp $(RTL) $(TB)
 
-# Сохранить лог симуляции в файл simulation.log.
-log: cpu.vvp
-	$(VVP) cpu.vvp > simulation.log 2>&1
+counter: counter.vvp
+	$(VVP) counter.vvp
 
-# Открыть временные диаграммы в GTKWave.
-wave: cpu.vcd
-	$(GTKWAVE) cpu.vcd waves.gtkw &
+counter-log: counter.vvp
+	$(VVP) counter.vvp > simulation.log 2>&1
 
-cpu.vcd: cpu.vvp
-	$(VVP) cpu.vvp
+counter.vcd: counter.vvp
+	$(VVP) counter.vvp
+
+counter-wave: counter.vcd
+	$(GTKWAVE) counter.vcd waves_counter.gtkw &
+
+wave: counter-wave
+
+check: counter-log
+	@grep -q "PASS" simulation.log && echo "PASS: simulation.log" || (cat simulation.log; exit 1)
 
 clean:
-	rm -f cpu.vvp cpu.vcd
+	rm -f counter.vvp counter.vcd simulation.log
 
-.PHONY: all sim run log wave clean
+distclean: clean
+	rm -f counter.bin counter.lst counter.hex
+
+.PHONY: all asm counter counter-log counter-wave wave check clean distclean
