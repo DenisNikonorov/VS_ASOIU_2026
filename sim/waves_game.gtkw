@@ -1,0 +1,20 @@
+[dumpfile] "game.vcd"
+[timestart] 0
+@28
+game_tb.clk
+game_tb.rst
+game_tb.buttons[4:0]
+game_tb.dut.pc[7:0]
+game_tb.dut.ir[15:0]
+game_tb.dut.state[1:0]
+game_tb.dut.led_x[8:0]
+game_tb.dut.led_o[8:0]
+game_tb.dut.led_cursor[8:0]
+game_tb.dut.status[3:0]
+game_tb.dut.win_detect_en
+game_tb.dut.cellmask_en
+game_tb.dut.win_result[15:0]
+game_tb.dut.cellmask_result[15:0]
+game_tb.dut.win_detect_inst.x_mask[8:0]
+game_tb.dut.win_detect_inst.o_mask[8:0]
+game_tb.dut.win_detect_inst.status[3:0]

@@ -6,12 +6,12 @@ module cpu_core #(
     parameter DATA_WIDTH     = 16,
     parameter ADDR_WIDTH     = 8,
     parameter REG_ADDR_WIDTH = 4,
-    parameter PROGRAM_FILE   = "counter.bin",
-    parameter PROGRAM_WORDS  = 32
+    parameter PROGRAM_FILE   = "game.bin",
+    parameter PROGRAM_WORDS  = 128
 )(
     input  wire                    clk,
     input  wire                    rst,
-    input  wire [1:0]              buttons,
+    input  wire [4:0]              buttons,
 
     // Отладочные выходы для тестбенча и временных диаграмм.
     output wire [ADDR_WIDTH-1:0]   pc_out,
@@ -25,30 +25,30 @@ module cpu_core #(
     output wire [DATA_WIDTH-1:0]   dbg_ram1,
     output wire [DATA_WIDTH-1:0]   dbg_ram2,
 
-    // Интерфейс индикации.
-    output wire [3:0]              disp_tens,
-    output wire [3:0]              disp_units,
-    output wire [6:0]              seg_tens,
-    output wire [6:0]              seg_units
+    // Интерфейс игрового поля.
+    output wire [8:0]              led_x,
+    output wire [8:0]              led_o,
+    output wire [8:0]              led_cursor,
+    output wire [3:0]              status
 );
 
     // Коды операций (должны совпадать с control_unit.v).
-    localparam OP_NOP   = 4'h0;
-    localparam OP_ADD   = 4'h1;
-    localparam OP_SUB   = 4'h2;
-    localparam OP_AND   = 4'h3;
-    localparam OP_OR    = 4'h4;
-    localparam OP_XOR   = 4'h5;
-    localparam OP_NOT   = 4'h6;
-    localparam OP_LDI   = 4'h7;
-    localparam OP_LOAD  = 4'h8;
-    localparam OP_STORE = 4'h9;
-    localparam OP_JMP   = 4'hA;
-    localparam OP_BEQ   = 4'hB;
-    localparam OP_BLTU  = 4'hC;
-    localparam OP_HALT  = 4'hD;
-    localparam OP_BEQR  = 4'hE;
-    localparam OP_BLTUR = 4'hF;
+    localparam OP_WINDET = 4'h0;
+    localparam OP_ADD    = 4'h1;
+    localparam OP_SUB    = 4'h2;
+    localparam OP_AND    = 4'h3;
+    localparam OP_OR     = 4'h4;
+    localparam OP_XOR    = 4'h5;
+    localparam OP_NOT    = 4'h6;
+    localparam OP_LDI    = 4'h7;
+    localparam OP_LOAD   = 4'h8;
+    localparam OP_STORE  = 4'h9;
+    localparam OP_JMP    = 4'hA;
+    localparam OP_BEQ    = 4'hB;
+    localparam OP_BLTU   = 4'hC;
+    localparam OP_HALT   = 4'hD;
+    localparam OP_BEQR   = 4'hE;
+    localparam OP_BLTUR  = 4'hF;
 
     // Внутренние шины.
     wire [DATA_WIDTH-1:0] instr;
@@ -62,6 +62,9 @@ module cpu_core #(
     wire [DATA_WIDTH-1:0] mem_data_out;
     wire [DATA_WIDTH-1:0] write_data;
     wire [DATA_WIDTH-1:0] alu_b;
+    wire [DATA_WIDTH-1:0] win_result;
+    wire [DATA_WIDTH-1:0] cellmask_result;
+    wire [3:0]            win_status;
 
     wire zero;
     wire less;
@@ -76,11 +79,16 @@ module cpu_core #(
     wire pc_load;
     wire ir_write;
     wire halt;
+    wire win_detect_en;
+    wire cellmask_en;
 
     wire [1:0] state;
 
     // Поля текущей команды.
     wire [3:0] opcode = ir[15:12];
+
+    // CELLMASK: opcode JMP с ненулевым полем rd в битах [11:8].
+    wire custom_cellmask = (opcode == OP_JMP) && (ir[11:8] != 4'h0);
 
     // Выбор адресов чтения регистрового файла зависит от формата команды.
     wire [3:0] rf_raddr1;
@@ -129,8 +137,19 @@ module cpu_core #(
     // Для JMP переход безусловный, для условных — по флагу.
     assign pc_load = pc_load_cu && ((opcode == OP_JMP) ? 1'b1 : branch_taken);
 
-    // Что записываем в регистровый файл: результат АЛУ или данные из памяти.
-    assign write_data = mem_to_reg ? mem_data_out : alu_result;
+    // Результат WINDET: младшие 4 бита — статус.
+    assign win_result = {{(DATA_WIDTH-4){1'b0}}, win_status};
+
+    // CELLMASK: 1 << rs для клеток 0..8, иначе 0.
+    assign cellmask_result = (rf_rdata1[3:0] <= 4'd8)
+                             ? ({{(DATA_WIDTH-1){1'b0}}, 1'b1} << rf_rdata1[3:0])
+                             : {DATA_WIDTH{1'b0}};
+
+    // Что записываем в регистровый файл.
+    assign write_data = win_detect_en ? win_result :
+                        cellmask_en   ? cellmask_result :
+                        mem_to_reg    ? mem_data_out :
+                                        alu_result;
 
     // Регистровый файл.
     register_file #(
@@ -160,6 +179,15 @@ module cpu_core #(
         .less(less)
     );
 
+    // Параллельный детектор выигрышных линий.
+    win_detect #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) win_detect_inst (
+        .x_mask(rf_rdata1[8:0]),
+        .o_mask(rf_rdata2[8:0]),
+        .status(win_status)
+    );
+
     // Подсистема памяти и MMIO.
     memory_top #(
         .DATA_WIDTH(DATA_WIDTH),
@@ -176,22 +204,13 @@ module cpu_core #(
         .data_we(mem_write),
         .data_out(mem_data_out),
         .buttons(buttons),
-        .disp_tens(disp_tens),
-        .disp_units(disp_units),
+        .led_x(led_x),
+        .led_o(led_o),
+        .led_cursor(led_cursor),
+        .status(status),
         .dbg_ram0(dbg_ram0),
         .dbg_ram1(dbg_ram1),
         .dbg_ram2(dbg_ram2)
-    );
-
-    // Дешифраторы 7-сегментной индикации.
-    seven_seg_decoder seg_tens_inst (
-        .bcd(disp_tens),
-        .seg(seg_tens)
-    );
-
-    seven_seg_decoder seg_units_inst (
-        .bcd(disp_units),
-        .seg(seg_units)
     );
 
     // Счётчик команд.
@@ -214,6 +233,7 @@ module cpu_core #(
         .clk(clk),
         .rst(rst),
         .opcode(opcode),
+        .custom_cellmask(custom_cellmask),
         .state(state),
         .reg_write(reg_write),
         .mem_write(mem_write),
@@ -222,7 +242,9 @@ module cpu_core #(
         .pc_inc(pc_inc),
         .pc_load(pc_load_cu),
         .ir_write(ir_write),
-        .halt(halt)
+        .halt(halt),
+        .win_detect_en(win_detect_en),
+        .cellmask_en(cellmask_en)
     );
 
     // Регистр команд: захватывает слово из ROM на стадии FETCH.

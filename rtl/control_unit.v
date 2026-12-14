@@ -9,6 +9,7 @@ module control_unit #(
     input  wire                    clk,
     input  wire                    rst,
     input  wire [OPCODE_WIDTH-1:0] opcode,
+    input  wire                    custom_cellmask,
 
     output reg  [1:0]              state,
     output reg                     reg_write,
@@ -18,7 +19,9 @@ module control_unit #(
     output reg                     pc_inc,
     output reg                     pc_load,
     output reg                     ir_write,
-    output reg                     halt
+    output reg                     halt,
+    output reg                     win_detect_en,
+    output reg                     cellmask_en
 );
 
     // Состояния конечного автомата.
@@ -28,22 +31,22 @@ module control_unit #(
     localparam S_HALTED  = 2'd3;
 
     // Коды операций (должны совпадать с cpu_core.v).
-    localparam OP_NOP   = 4'h0;
-    localparam OP_ADD   = 4'h1;
-    localparam OP_SUB   = 4'h2;
-    localparam OP_AND   = 4'h3;
-    localparam OP_OR    = 4'h4;
-    localparam OP_XOR   = 4'h5;
-    localparam OP_NOT   = 4'h6;
-    localparam OP_LDI   = 4'h7;
-    localparam OP_LOAD  = 4'h8;
-    localparam OP_STORE = 4'h9;
-    localparam OP_JMP   = 4'hA;
-    localparam OP_BEQ   = 4'hB;
-    localparam OP_BLTU  = 4'hC;
-    localparam OP_HALT  = 4'hD;
-    localparam OP_BEQR  = 4'hE;
-    localparam OP_BLTUR = 4'hF;
+    localparam OP_WINDET = 4'h0;
+    localparam OP_ADD    = 4'h1;
+    localparam OP_SUB    = 4'h2;
+    localparam OP_AND    = 4'h3;
+    localparam OP_OR     = 4'h4;
+    localparam OP_XOR    = 4'h5;
+    localparam OP_NOT    = 4'h6;
+    localparam OP_LDI    = 4'h7;
+    localparam OP_LOAD   = 4'h8;
+    localparam OP_STORE  = 4'h9;
+    localparam OP_JMP    = 4'hA;
+    localparam OP_BEQ    = 4'hB;
+    localparam OP_BLTU   = 4'hC;
+    localparam OP_HALT   = 4'hD;
+    localparam OP_BEQR   = 4'hE;
+    localparam OP_BLTUR  = 4'hF;
 
     // Коды операций АЛУ (должны совпадать с alu.v).
     localparam ALU_ADD    = 3'b000;
@@ -87,14 +90,16 @@ module control_unit #(
     // Комбинационная логика управляющих сигналов.
     always @(*) begin
         // Значения по умолчанию защищают от защёлок.
-        reg_write  = 1'b0;
-        mem_write  = 1'b0;
-        mem_to_reg = 1'b0;
-        alu_op     = ALU_ADD;
-        pc_inc     = 1'b0;
-        pc_load    = 1'b0;
-        ir_write   = 1'b0;
-        halt       = 1'b0;
+        reg_write     = 1'b0;
+        mem_write     = 1'b0;
+        mem_to_reg    = 1'b0;
+        alu_op        = ALU_ADD;
+        pc_inc        = 1'b0;
+        pc_load       = 1'b0;
+        ir_write      = 1'b0;
+        halt          = 1'b0;
+        win_detect_en = 1'b0;
+        cellmask_en   = 1'b0;
 
         case (state)
             S_FETCH: begin
@@ -108,81 +113,83 @@ module control_unit #(
             end
 
             S_EXECUTE: begin
-                case (opcode)
-                    OP_ADD: begin
-                        alu_op    = ALU_ADD;
-                        reg_write = 1'b1;
-                    end
-                    OP_SUB: begin
-                        alu_op    = ALU_SUB;
-                        reg_write = 1'b1;
-                    end
-                    OP_AND: begin
-                        alu_op    = ALU_AND;
-                        reg_write = 1'b1;
-                    end
-                    OP_OR: begin
-                        alu_op    = ALU_OR;
-                        reg_write = 1'b1;
-                    end
-                    OP_XOR: begin
-                        alu_op    = ALU_XOR;
-                        reg_write = 1'b1;
-                    end
-                    OP_NOT: begin
-                        alu_op    = ALU_NOT;
-                        reg_write = 1'b1;
-                    end
-                    OP_LDI: begin
-                        // Иммедиат проходит через АЛУ в режиме PASS_B.
-                        alu_op    = ALU_PASS_B;
-                        reg_write = 1'b1;
-                    end
-                    OP_LOAD: begin
-                        // В регистр записываются данные из RAM.
-                        mem_to_reg = 1'b1;
-                        reg_write  = 1'b1;
-                    end
-                    OP_STORE: begin
-                        // Данные из регистра записываются в RAM.
-                        mem_write = 1'b1;
-                    end
-                    OP_JMP: begin
-                        pc_load = 1'b1;
-                    end
-                    OP_BEQ: begin
-                        // Сравнение R1 - R2. Условие перехода проверяется
-                        // в cpu_core по флагу zero, чтобы не было
-                        // комбинационной петли Control Unit -> ALU -> Control Unit.
-                        alu_op  = ALU_SUB;
-                        pc_load = 1'b1;
-                    end
-                    OP_BLTU: begin
-                        // Сравнение беззнаковое. Условие перехода проверяется
-                        // в cpu_core по флагу less.
-                        alu_op  = ALU_SUB;
-                        pc_load = 1'b1;
-                    end
-                    OP_BEQR: begin
-                        // PC-relative переход, условие проверяется в cpu_core.
-                        alu_op  = ALU_SUB;
-                        pc_load = 1'b1;
-                    end
-                    OP_BLTUR: begin
-                        // PC-relative беззнаковое сравнение.
-                        alu_op  = ALU_SUB;
-                        pc_load = 1'b1;
-                    end
-                    OP_HALT: begin
-                        // Ничего не делаем; на следующем такте перейдём в HALTED.
-                    end
-                    OP_NOP: begin
-                        // Пустая операция.
-                    end
-                    default: begin
-                        // Неизвестный код операции ведёт себя как NOP.
-                    end
-                endcase
+                // CELLMASK использует зарезервированную кодировку JMP.
+                if (custom_cellmask) begin
+                    reg_write   = 1'b1;
+                    cellmask_en = 1'b1;
+                end else begin
+                    case (opcode)
+                        OP_WINDET: begin
+                            // WINDET rd, rs1, rs2: параллельная проверка линий.
+                            // NOP кодируется как WINDET R0, R0, R0.
+                            reg_write     = 1'b1;
+                            win_detect_en = 1'b1;
+                        end
+                        OP_ADD: begin
+                            alu_op    = ALU_ADD;
+                            reg_write = 1'b1;
+                        end
+                        OP_SUB: begin
+                            alu_op    = ALU_SUB;
+                            reg_write = 1'b1;
+                        end
+                        OP_AND: begin
+                            alu_op    = ALU_AND;
+                            reg_write = 1'b1;
+                        end
+                        OP_OR: begin
+                            alu_op    = ALU_OR;
+                            reg_write = 1'b1;
+                        end
+                        OP_XOR: begin
+                            alu_op    = ALU_XOR;
+                            reg_write = 1'b1;
+                        end
+                        OP_NOT: begin
+                            alu_op    = ALU_NOT;
+                            reg_write = 1'b1;
+                        end
+                        OP_LDI: begin
+                            // Иммедиат проходит через АЛУ в режиме PASS_B.
+                            alu_op    = ALU_PASS_B;
+                            reg_write = 1'b1;
+                        end
+                        OP_LOAD: begin
+                            // В регистр записываются данные из RAM/MMIO.
+                            mem_to_reg = 1'b1;
+                            reg_write  = 1'b1;
+                        end
+                        OP_STORE: begin
+                            // Данные из регистра записываются в RAM/MMIO.
+                            mem_write = 1'b1;
+                        end
+                        OP_JMP: begin
+                            pc_load = 1'b1;
+                        end
+                        OP_BEQ: begin
+                            alu_op  = ALU_SUB;
+                            pc_load = 1'b1;
+                        end
+                        OP_BLTU: begin
+                            alu_op  = ALU_SUB;
+                            pc_load = 1'b1;
+                        end
+                        OP_BEQR: begin
+                            alu_op  = ALU_SUB;
+                            pc_load = 1'b1;
+                        end
+                        OP_BLTUR: begin
+                            alu_op  = ALU_SUB;
+                            pc_load = 1'b1;
+                        end
+                        OP_HALT: begin
+                            // Ничего не делаем; на следующем такте перейдём в HALTED.
+                        end
+                        default: begin
+                            // Неизвестный код операции ведёт себя как NOP.
+                        end
+                    endcase
+                end
             end
 
             S_HALTED: begin

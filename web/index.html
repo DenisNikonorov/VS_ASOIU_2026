@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Крестики-нолики на Verilog</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="app">
+    <header class="hero">
+      <p class="eyebrow">16-битный Verilog CPU · WIN_DETECT</p>
+      <h1>Крестики-нолики</h1>
+      <p class="subtitle">Клики уходят в симуляцию, а поле рисуется из реальных масок процессора.</p>
+    </header>
+
+    <section class="game-panel">
+      <div class="board-wrap">
+        <div id="board" class="board" aria-label="Игровое поле 3 на 3"></div>
+        <div id="status" class="status" aria-live="polite">Загрузка симуляции...</div>
+        <div class="legend">
+          <span><b class="mark-x">X</b> — крестик</span>
+          <span><b class="mark-o">O</b> — нолик</span>
+          <span><b class="mark-cursor">рамка</b> — курсор</span>
+        </div>
+      </div>
+
+      <aside class="controls">
+        <div class="dpad" aria-label="Джойстик">
+          <button class="pad up" data-move="up" aria-label="Вверх">↑</button>
+          <button class="pad left" data-move="left" aria-label="Влево">←</button>
+          <button class="pad set" data-move="set" aria-label="Поставить">Set</button>
+          <button class="pad right" data-move="right" aria-label="Вправо">→</button>
+          <button class="pad down" data-move="down" aria-label="Вниз">↓</button>
+        </div>
+
+        <button id="reset" class="reset" type="button">Сброс игры</button>
+        <button id="restart" class="restart" type="button">Перезапустить симуляцию</button>
+
+        <div class="hint">
+          <p>Стрелки — движение курсора.</p>
+          <p><kbd>Enter</kbd> / <kbd>Space</kbd> — Set, <kbd>R</kbd> — сброс.</p>
+        </div>
+      </aside>
+    </section>
+
+    <footer class="debug">
+      <span id="masks">X: — · O: — · cursor: — · status: —</span>
+      <span id="pc">PC: —</span>
+    </footer>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

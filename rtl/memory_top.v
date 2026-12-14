@@ -5,8 +5,8 @@
 module memory_top #(
     parameter DATA_WIDTH    = 16,
     parameter ADDR_WIDTH    = 8,
-    parameter PROGRAM_FILE  = "counter.bin",
-    parameter PROGRAM_WORDS = 32
+    parameter PROGRAM_FILE  = "game.bin",
+    parameter PROGRAM_WORDS = 78
 )(
     input  wire                  clk,
     input  wire                  rst,
@@ -19,9 +19,11 @@ module memory_top #(
     input  wire                  data_we,
     output wire [DATA_WIDTH-1:0] data_out,
 
-    input  wire [1:0]            buttons,
-    output wire [3:0]            disp_tens,
-    output wire [3:0]            disp_units,
+    input  wire [4:0]            buttons,
+    output wire [8:0]            led_x,
+    output wire [8:0]            led_o,
+    output wire [8:0]            led_cursor,
+    output wire [3:0]            status,
 
     output wire [DATA_WIDTH-1:0] dbg_ram0,
     output wire [DATA_WIDTH-1:0] dbg_ram1,
@@ -77,8 +79,10 @@ module memory_top #(
         .data_in(data_in),
         .data_out(mmio_data_out),
         .buttons(buttons),
-        .disp_tens(disp_tens),
-        .disp_units(disp_units)
+        .led_x(led_x),
+        .led_o(led_o),
+        .led_cursor(led_cursor),
+        .status(status)
     );
 
 endmodule

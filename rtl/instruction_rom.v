@@ -6,8 +6,8 @@
 module instruction_rom #(
     parameter DATA_WIDTH    = 16,
     parameter ADDR_WIDTH    = 8,
-    parameter PROGRAM_FILE  = "counter.bin",
-    parameter PROGRAM_WORDS = 32
+    parameter PROGRAM_FILE  = "game.bin",
+    parameter PROGRAM_WORDS = 78
 )(
     input  wire [ADDR_WIDTH-1:0] addr,
     output wire [DATA_WIDTH-1:0] instruction

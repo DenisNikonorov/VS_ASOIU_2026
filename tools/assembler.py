@@ -30,7 +30,7 @@ OPCODES = {
     "BLTUR": 0xF,
 }
 
-MNEMONICS = set(OPCODES) | {"MOV"}
+MNEMONICS = set(OPCODES) | {"MOV", "WINDET", "WIN_DETECT", "CELLMASK"}
 R_OPS = {"ADD", "SUB", "AND", "OR", "XOR"}
 B_ABS_OPS = {"BEQ", "BLTU"}
 B_REL_OPS = {"BEQR", "BLTUR"}
@@ -157,6 +157,22 @@ def encode(lineno, mnemonic, operands, addr, labels, constants):
     if mnemonic == "HALT":
         expect_operands(lineno, mnemonic, operands, 0)
         return OPCODES[mnemonic] << 12
+
+    if mnemonic in ("WINDET", "WIN_DETECT"):
+        expect_operands(lineno, mnemonic, operands, 3)
+        rd = parse_reg(operands[0], lineno)
+        rs1 = parse_reg(operands[1], lineno)
+        rs2 = parse_reg(operands[2], lineno)
+        return enc_r(OPCODES["NOP"], rd, rs1, rs2)
+
+    if mnemonic == "CELLMASK":
+        expect_operands(lineno, mnemonic, operands, 2)
+        rd = parse_reg(operands[0], lineno)
+        rs = parse_reg(operands[1], lineno)
+        if rd == 0:
+            fail(lineno, "CELLMASK: регистр назначения не может быть R0")
+        # Зарезервированная кодировка JMP: rd != 0 в битах [11:8].
+        return ((OPCODES["JMP"] & 0xF) << 12) | ((rd & 0xF) << 8) | ((rs & 0xF) << 4)
 
     if mnemonic in R_OPS:
         expect_operands(lineno, mnemonic, operands, 3)
@@ -297,7 +313,7 @@ def write_listing(path, listing, labels):
 def main():
     parser = argparse.ArgumentParser(description="Ассемблер 16-битного процессора")
     parser.add_argument("source", help="исходный файл .asm")
-    parser.add_argument("-o", "--output", default="counter.bin", help="выходной .bin для $readmemb")
+    parser.add_argument("-o", "--output", default="game.bin", help="выходной .bin для $readmemb")
     parser.add_argument("--hex", help="необязательный выходной .hex")
     parser.add_argument("--lst", help="необязательный листинг")
     args = parser.parse_args()

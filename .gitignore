@@ -1,2 +1,11 @@
 # Скомпилированные файлы симулятора
 *.vvp
+*.vcd
+simulation.log
+unit.log
+__pycache__/
+
+# Сгенерированная прошивка
+sim/game.bin
+sim/game.hex
+sim/game.lst
