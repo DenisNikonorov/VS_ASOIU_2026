@@ -13,7 +13,7 @@
 - Прошивка игры на собственном ассемблере.
 - Двухпроходный ассемблер на Python (`tools/assembler.py`).
 - Автоматические тестбенчи для `WINDET` и полных партий.
-- Интерактивный режим: браузерный интерфейс на `localhost`, который управляет реальной Verilog-симуляцией.
+- Интерактивный режим: простое окно на Python/tkinter, которое управляет реальной Verilog-симуляцией.
 
 ## Структура проекта
 
@@ -35,15 +35,11 @@ tb/
   win_detect_tb.v
 tools/
   assembler.py
-  game_server.py
+  game_gui.py
 sim/
   game.asm
   Makefile
   waves_game.gtkw
-web/
-  index.html
-  app.js
-  style.css
 docs/
   ISA.md
   ASSEMBLER.md
@@ -67,9 +63,9 @@ cd sim
 make interactive
 ```
 
-Открыть `http://127.0.0.1:8000`. Сервер сам запускает `vvp`, а браузер отправляет
-нажатия в `tb/game_interactive_tb.v` и рисует `led_x`, `led_o`,
-`led_cursor`, `status` из процессора.
+Откроется простое окно tkinter. Оно само запускает `vvp`, отправляет нажатия в
+`tb/game_interactive_tb.v` и рисует `led_x`, `led_o`, `led_cursor`, `status`
+из процессора.
 
 Управление:
 
@@ -78,6 +74,9 @@ make interactive
 - `Set` после победы или ничьей — начать новую партию;
 - `R` или кнопка «Сброс игры» — сбросить игру;
 - «Перезапустить симуляцию» — перезапустить `vvp`, если что-то пошло не так.
+
+Для окна нужен модуль `tkinter`. В Debian/Ubuntu он ставится пакетом
+`python3-tk`.
 
 ## MMIO
 

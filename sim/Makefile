@@ -55,7 +55,7 @@ game_interactive.vvp: $(RTL) $(INTERACTIVE) game.bin
 	$(IVERILOG) -g2012 -Wall -o game_interactive.vvp $(RTL) $(INTERACTIVE)
 
 interactive: game.bin game_interactive.vvp
-	$(PYTHON) ../tools/game_server.py
+	$(PYTHON) ../tools/game_gui.py --sim-dir . --vvp $(VVP)
 
 check: unit game-log
 	@grep -q "PASS: Tic-Tac-Toe test complete" simulation.log && \
